@@ -10,6 +10,7 @@
     "build:win": "node scripts/ensure-electron.js && npm run build:win --prefix desktop",
     "build:mac": "node scripts/ensure-electron.js && npm run build:mac --prefix desktop",
     "build:linux": "node scripts/ensure-electron.js && npm run build:linux --prefix desktop",
+    "verify": "node --check server/server.js && node --check server/public/app.js && node --check desktop/main.js && node --check desktop/preload.js && node --check desktop/renderer/renderer.js && node --check desktop/input/native-input.js && node --check desktop/input/key-maps.js && npm test",
     "test": "node --test tests/*.test.js"
   }
 }
