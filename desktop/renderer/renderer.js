@@ -321,8 +321,10 @@
     clearTimeout(appState.hostReconnectTimer);
     clearInterval(appState.hostPingTimer);
     if (appState.hostWs) {
-      try { appState.hostWs.close(); } catch {}
+      const stale = appState.hostWs;
       appState.hostWs = null;
+      stale.onopen = stale.onclose = stale.onerror = stale.onmessage = null;
+      try { stale.close(); } catch {}
     }
 
     const wsUrl = getWsUrl(appState.config.serverUrl);
@@ -332,6 +334,7 @@
     appState.hostWs = ws;
 
     ws.onopen = () => {
+      if (appState.hostWs !== ws) return;
       appState.hostReconnectAttempts = 0;
       ws.send(JSON.stringify({
         type: 'register-host',
@@ -344,24 +347,30 @@
           version: appState.appInfo.version
         }
       }));
+      clearInterval(appState.hostPingTimer);
       appState.hostPingTimer = setInterval(() => {
-        sendHostWs({ type: 'ping' });
+        if (appState.hostWs === ws) sendHostWs({ type: 'ping' });
       }, 15_000);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      if (appState.hostWs !== ws) return;
+      appState.hostWs = null;
       clearInterval(appState.hostPingTimer);
       setServerOnlineUI(false, 'Reconnecting…');
       appState.hostReconnectAttempts += 1;
-      const delay = Math.min(15_000, 1000 * Math.pow(1.6, Math.min(appState.hostReconnectAttempts, 6)));
+      const baseDelay = ev?.code === 4001 ? 5000 : 1000 * Math.pow(1.6, Math.min(appState.hostReconnectAttempts, 6));
+      const delay = Math.min(15_000, baseDelay);
       appState.hostReconnectTimer = setTimeout(connectHostSocket, delay);
     };
 
     ws.onerror = () => {
+      if (appState.hostWs !== ws) return;
       setServerOnlineUI(false, 'Server Unreachable');
     };
 
     ws.onmessage = async (ev) => {
+      if (appState.hostWs !== ws) return;
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
 
@@ -559,8 +568,10 @@
     }
     appState.viewerDc = null;
     if (appState.viewerWs) {
-      try { appState.viewerWs.close(); } catch {}
+      const staleViewer = appState.viewerWs;
       appState.viewerWs = null;
+      staleViewer.onopen = staleViewer.onclose = staleViewer.onerror = staleViewer.onmessage = null;
+      try { staleViewer.close(); } catch {}
     }
     appState.viewerSessionId = null;
     appState.viewerUsingRelay = false;
@@ -725,6 +736,7 @@
     appState.viewerWs = ws;
 
     ws.onopen = () => {
+      if (appState.viewerWs !== ws) return;
       $('dashboard-view').classList.add('hidden');
       $('session-view').classList.remove('hidden');
       $('viewer-overlay').classList.remove('hidden');
@@ -745,14 +757,19 @@
       }, 4000);
     };
 
-    ws.onerror = () => resetViewerSession('Could not reach signaling server.');
+    ws.onerror = () => {
+      if (appState.viewerWs !== ws) return;
+      resetViewerSession('Could not reach signaling server.');
+    };
     ws.onclose = () => {
+      if (appState.viewerWs !== ws) return;
       if (!$('session-view').classList.contains('hidden')) {
         resetViewerSession('Connection closed.');
       }
     };
 
     ws.onmessage = async (ev) => {
+      if (appState.viewerWs !== ws) return;
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
 

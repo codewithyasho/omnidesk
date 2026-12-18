@@ -261,8 +261,10 @@
     }
     state.dc = null;
     if (state.ws) {
-      try { state.ws.close(); } catch {}
+      const stale = state.ws;
       state.ws = null;
+      stale.onopen = stale.onclose = stale.onerror = stale.onmessage = null;
+      try { stale.close(); } catch {}
     }
     state.sessionId = null;
     state.usingRelay = false;
@@ -445,6 +447,7 @@
     state.ws = ws;
 
     ws.onopen = () => {
+      if (state.ws !== ws) return;
       showSessionView();
       ws.send(JSON.stringify({
         type: 'connect-request',
@@ -461,16 +464,19 @@
     };
 
     ws.onerror = () => {
+      if (state.ws !== ws) return;
       resetToConnectView('Could not connect to signaling server.');
     };
 
     ws.onclose = () => {
+      if (state.ws !== ws) return;
       if (!$('session-view').classList.contains('hidden')) {
         resetToConnectView('Connection closed.');
       }
     };
 
     ws.onmessage = async (ev) => {
+      if (state.ws !== ws) return;
       let msg;
       try {
         msg = JSON.parse(ev.data);
