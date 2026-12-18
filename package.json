@@ -1,0 +1,15 @@
+{
+  "name": "omnidesk-remote-control",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OmniDesk — Free, cross-platform WebRTC + WebSocket remote PC control for Windows, macOS, Linux, and Web browsers.",
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix desktop && node scripts/ensure-electron.js",
+    "server": "npm start --prefix server",
+    "desktop": "node scripts/ensure-electron.js && npm start --prefix desktop",
+    "build:win": "node scripts/ensure-electron.js && npm run build:win --prefix desktop",
+    "build:mac": "node scripts/ensure-electron.js && npm run build:mac --prefix desktop",
+    "build:linux": "node scripts/ensure-electron.js && npm run build:linux --prefix desktop",
+    "test": "node --test tests/*.test.js"
+  }
+}

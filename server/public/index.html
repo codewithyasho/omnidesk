@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniDesk Web — Remote PC Control</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="connect-view" class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">OD</div>
+        <div>
+          <h1>OmniDesk <span class="badge">WEB</span></h1>
+          <p class="subtitle">Free cross-platform remote control for Windows, macOS &amp; Linux</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button id="btn-open-guide" class="btn btn-sm">? User Guide</button>
+        <div class="status-pill" id="server-status">
+          <span class="dot"></span>
+          <span id="server-status-text">Checking server…</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="connect-grid">
+      <section class="card hero-card">
+        <h2>Connect to a Remote PC</h2>
+        <p class="muted">Enter your friend's 9-digit OmniDesk ID and their one-time PIN or unattended password.</p>
+
+        <form id="connect-form" class="form-stack">
+          <label class="field">
+            <span>Remote Device ID</span>
+            <input id="target-id" type="text" inputmode="numeric" placeholder="123-456-789" maxlength="11" autocomplete="off" required />
+            <small id="device-probe" class="probe-text"></small>
+          </label>
+
+          <label class="field">
+            <span>PIN or Unattended Password</span>
+            <input id="target-pin" type="password" placeholder="6-digit PIN or password" autocomplete="off" required />
+          </label>
+
+          <details class="advanced-box">
+            <summary>Connection Options</summary>
+            <label class="field">
+              <span>Signaling Server URL</span>
+              <input id="server-url" type="text" placeholder="Auto (current host)" />
+            </label>
+            <label class="checkbox-row">
+              <input id="prefer-relay" type="checkbox" />
+              <span>Force WebSocket Relay (use if strict firewall blocks WebRTC)</span>
+            </label>
+          </details>
+
+          <div id="connect-error" class="error-banner hidden"></div>
+
+          <button type="submit" id="connect-btn" class="btn btn-primary btn-lg">
+            Connect &amp; Control
+          </button>
+        </form>
+      </section>
+
+      <aside class="card side-card">
+        <h3>Recent Devices</h3>
+        <div id="recent-list" class="recent-list">
+          <p class="muted small">No recent connections yet.</p>
+        </div>
+
+        <div class="tip-box">
+          <h4>Need to control THIS computer?</h4>
+          <p class="muted small">Browsers cannot capture desktop input globally. Run the <strong>OmniDesk Desktop App</strong> on the host Windows/Mac/Linux computer to share its screen and allow remote mouse &amp; keyboard control.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Active Remote Session View -->
+  <div id="session-view" class="session-view hidden">
+    <div class="session-toolbar">
+      <div class="toolbar-group">
+        <span class="pill live-pill" id="transport-badge">Connecting…</span>
+        <strong id="remote-title">Remote PC</strong>
+        <span class="muted small" id="stats-hud">0 FPS</span>
+      </div>
+
+      <div class="toolbar-group">
+        <select id="display-select" class="ctrl-select" title="Switch Monitor"></select>
+        <select id="quality-select" class="ctrl-select" title="Stream Quality">
+          <option value="high">High (60fps)</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="low">Low Bandwidth</option>
+        </select>
+
+        <label class="toggle-chip" title="Automatically translate Ctrl on Windows/Linux to Cmd on macOS and vice-versa">
+          <input type="checkbox" id="map-cmd-ctrl" checked />
+          <span>Ctrl↔Cmd</span>
+        </label>
+
+        <button class="btn btn-sm" id="btn-fit" title="Toggle Fit / 1:1">Fit</button>
+        <button class="btn btn-sm" id="btn-shortcuts" title="Send OS Shortcut">Shortcuts ▾</button>
+        <button class="btn btn-sm" id="btn-clipboard" title="Clipboard Sync">Clipboard</button>
+        <button class="btn btn-sm" id="btn-files" title="Send Files">Files</button>
+        <button class="btn btn-sm" id="btn-chat" title="Chat">Chat <span id="chat-badge" class="mini-badge hidden">0</span></button>
+        <button class="btn btn-sm" id="btn-fullscreen" title="Fullscreen">⛶</button>
+        <button class="btn btn-sm btn-danger" id="btn-disconnect">Disconnect</button>
+      </div>
+    </div>
+
+    <div id="shortcut-menu" class="floating-menu hidden">
+      <button data-keys="Meta+Space">Mac Spotlight (⌘ + Space)</button>
+      <button data-keys="Meta+Tab">Mac App Switch (⌘ + Tab)</button>
+      <button data-keys="Meta+KeyQ">Mac Quit App (⌘ + Q)</button>
+      <button data-keys="Meta+KeyC">Mac Copy (⌘ + C)</button>
+      <button data-keys="Meta+KeyV">Mac Paste (⌘ + V)</button>
+      <hr />
+      <button data-keys="Control+Shift+Escape">Win Task Manager</button>
+      <button data-keys="Meta+KeyR">Win Run Dialog</button>
+      <button data-keys="Alt+Tab">Win/Linux Switch Window</button>
+      <button data-keys="Control+Alt+Delete">Send Ctrl+Alt+Del</button>
+    </div>
+
+    <div class="stage-wrap" id="stage-wrap">
+      <video id="remote-video" autoplay playsinline muted class="remote-surface"></video>
+      <canvas id="relay-canvas" class="remote-surface hidden"></canvas>
+      <div id="session-overlay" class="session-overlay">
+        <div class="spinner"></div>
+        <p id="overlay-text">Authenticating and negotiating P2P stream…</p>
+      </div>
+    </div>
+
+    <!-- Side Drawers -->
+    <aside id="drawer-clipboard" class="drawer hidden">
+      <div class="drawer-header">
+        <h4>Clipboard &amp; Type Text</h4>
+        <button class="icon-btn" data-close="drawer-clipboard">✕</button>
+      </div>
+      <div class="drawer-body">
+        <textarea id="clipboard-text" rows="7" placeholder="Paste text/passwords here…"></textarea>
+        <div class="drawer-actions">
+          <button class="btn btn-primary btn-sm" id="btn-push-clip">Set Clipboard</button>
+          <button class="btn btn-sm" id="btn-pull-clip">Get Clipboard</button>
+          <button class="btn btn-sm" id="btn-type-text" title="Types text character-by-character via Unicode">Type Text</button>
+        </div>
+      </div>
+    </aside>
+
+    <aside id="drawer-files" class="drawer hidden">
+      <div class="drawer-header">
+        <h4>Send File to Remote PC</h4>
+        <button class="icon-btn" data-close="drawer-files">✕</button>
+      </div>
+      <div class="drawer-body">
+        <label class="dropzone" id="file-dropzone">
+          <input type="file" id="file-input" multiple hidden />
+          <span>Click or drop files here to send to remote Downloads/OmniDesk</span>
+        </label>
+        <div id="file-transfers" class="transfer-list"></div>
+      </div>
+    </aside>
+
+    <aside id="drawer-chat" class="drawer hidden">
+      <div class="drawer-header">
+        <h4>Live Chat</h4>
+        <button class="icon-btn" data-close="drawer-chat">✕</button>
+      </div>
+      <div class="drawer-body chat-body">
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" placeholder="Message your friend…" autocomplete="off" />
+          <button class="btn btn-primary btn-sm" type="submit">Send</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Quick User Guide Modal -->
+  <div id="modal-guide" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="drawer-header" style="padding: 0 0 10px;">
+        <h3>How to Use OmniDesk Web</h3>
+        <button id="btn-close-guide" class="icon-btn">✕</button>
+      </div>
+      <div class="guide-steps">
+        <div class="guide-step">
+          <strong>1. On the Computer You Want to Control</strong>
+          <p class="muted small">Open the <strong>OmniDesk Desktop App</strong> on Windows, macOS, or Linux. Make sure its Server URL matches this web page URL.</p>
+        </div>
+        <div class="guide-step">
+          <strong>2. Friend on MacBook?</strong>
+          <p class="muted small">On macOS, click both <strong>Open Settings</strong> buttons in the yellow banner inside OmniDesk Desktop to turn ON <strong>Screen Recording</strong> and <strong>Accessibility</strong>.</p>
+        </div>
+        <div class="guide-step">
+          <strong>3. Connect from Anywhere</strong>
+          <p class="muted small">Ask your friend for their 9-digit Device ID and 6-digit PIN (or set an Unattended Password), enter them here, and click <strong>Connect &amp; Control</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

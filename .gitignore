@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+server/node_modules/
+desktop/node_modules/
+
+# Build artifacts & downloaded binaries
+desktop/dist/
+desktop/out/
+prebuilt_downloads/
+*.exe
+*.dmg
+*.AppImage
+*.deb
+*.zip
+*.7z
+
+# Environment & local runtime configs
+.env
+.env.*
+*.log
+npm-debug.log*
+omnidesk-config.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
